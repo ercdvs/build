@@ -1,0 +1,49 @@
+# Builds only the Orange Pi 3 LTS "current" (6.18) kernel from EvilOlaf's fix-opi3-hdmi branch, to test
+# https://github.com/armbian/build/issues/12014. This branch holds nothing else, so no Armbian workflow runs.
+name: Kernel test - orangepi3-lts fix-opi3-hdmi
+on:
+  push:
+    branches: [pitrivia-kernel-test]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  kernel:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          sudo docker image prune -af || true
+          df -h /
+      - name: Check out the fix branch
+        uses: actions/checkout@v4
+        with:
+          repository: EvilOlaf/build
+          ref: ca2a49aa3c3b9fb5beb82d530e7d1c6062a99b90
+          path: build
+      - name: Show the patch change
+        working-directory: build
+        run: |
+          ls patch/kernel/archive/sunxi-6.18/patches.armbian/ | grep -i tcon-top
+          grep -n tcon-top patch/kernel/archive/sunxi-6.18/series.conf
+      - name: Build the kernel
+        working-directory: build
+        run: ./compile.sh kernel BOARD=orangepi3-lts BRANCH=current KERNEL_CONFIGURE=no ARTIFACT_IGNORE_CACHE=yes SHARE_LOG=no
+      - name: List the packages
+        if: always()
+        run: find build/output/debs -type f -name '*.deb' -printf '%s %p\n' 2>/dev/null || true
+      - name: Upload the kernel packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: orangepi3-lts-current-fix-opi3-hdmi
+          path: build/output/debs/
+          if-no-files-found: error
+      - name: Upload the build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: build/output/logs/
+          if-no-files-found: ignore
